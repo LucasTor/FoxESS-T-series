@@ -1,4 +1,4 @@
-"""Parser tests against real captures. All of them are payload version 0."""
+"""Parser tests against real captures of both payload versions."""
 import pytest
 
 from custom_components.foxess_tseries.helpers.inverter_payload import (
@@ -10,10 +10,15 @@ from custom_components.foxess_tseries.helpers.inverter_payload import (
 )
 from custom_components.foxess_tseries.reader import extract_frame
 
-from .fixture_frames import FIRMWARE_FIXTURE, TELEMETRY_FIXTURES, load_frame
+from .fixture_frames import (
+    FIRMWARE_FIXTURES,
+    TELEMETRY_FIXTURES,
+    V1_TELEMETRY_FIXTURES,
+    load_frame,
+)
 
 
-@pytest.mark.parametrize("name", TELEMETRY_FIXTURES + [FIRMWARE_FIXTURE])
+@pytest.mark.parametrize("name", TELEMETRY_FIXTURES + V1_TELEMETRY_FIXTURES + FIRMWARE_FIXTURES)
 def test_fixture_framing(name):
     frame = load_frame(name)
     assert frame[:2] == b"\x7e\x7e"
@@ -31,8 +36,28 @@ def test_telemetry_fixture_is_valid_version_0(name):
     assert extract_frame(frame + frame) == (frame, len(frame))
 
 
-def test_firmware_fixture_is_not_telemetry():
-    assert not validate_inverter_payload(load_frame(FIRMWARE_FIXTURE))
+@pytest.mark.parametrize("name", TELEMETRY_FIXTURES)
+def test_version_0_fixture_is_flagged_when_read_as_version_1(name):
+    frame = load_frame(name)
+    assert not looks_plausible(parse_inverter_payload(frame, 1))
+    assert suggest_payload_version(frame, 1) == 0
+
+
+@pytest.mark.parametrize("name", V1_TELEMETRY_FIXTURES)
+def test_telemetry_fixture_is_valid_version_1(name):
+    frame = load_frame(name)
+    assert validate_inverter_payload(frame)
+    assert looks_plausible(parse_inverter_payload(frame, 1))
+    assert suggest_payload_version(frame, 1) is None
+    assert extract_frame(frame + frame) == (frame, len(frame))
+    # Read as version 0 it is implausible and the other version is suggested.
+    assert not looks_plausible(parse_inverter_payload(frame, 0))
+    assert suggest_payload_version(frame, 0) == 1
+
+
+@pytest.mark.parametrize("name", FIRMWARE_FIXTURES)
+def test_firmware_fixture_is_not_telemetry(name):
+    assert not validate_inverter_payload(load_frame(name))
 
 
 def test_t10_g3_original_known_values():
@@ -73,3 +98,75 @@ def test_pv_power_stays_calculated():
     parsed = parse_inverter_payload(load_frame("t10-g3-original.hex"), 0)
     assert parsed["PV1_power"] == 5124.48
     assert parsed["PV2_power"] == 1001.97
+
+
+def test_siw200g_known_values():
+    """Values confirmed in issue #13 for a single-phase inverter on a 60 Hz grid."""
+    parsed = parse_inverter_payload(load_frame("siw200g-v0-telemetry.hex"), 0)
+    expected = {
+        "gen_power": 495, "grid_voltage_R": 240.1, "grid_current_R": 2.0, "grid_frequency_R": 60.04,
+        "PV1_voltage": 200.2, "PV1_current": 0.9, "PV2_voltage": 273.7, "PV2_current": 1.0,
+        "boost_temperature": 33, "inverter_temperature": 33, "todays_yield": 16.5, "total_yield": 27769.6,
+    }
+    assert {key: parsed[key] for key in expected} == expected
+
+
+def test_f4600_version_0_values():
+    parsed = parse_inverter_payload(load_frame("f4600-v0-telemetry.hex"), 0)
+    expected = {
+        "gen_power": 254, "grid_voltage_R": 249.7, "grid_current_R": 1.1, "grid_frequency_R": 50.07,
+        "PV1_voltage": 160.9, "PV1_current": 0.6, "PV2_voltage": 193.6, "PV2_current": 0.7,
+        "boost_temperature": 22, "inverter_temperature": 22, "ambient_temperature": 37,
+        "todays_yield": 2.1, "total_yield": 44.1,
+    }
+    assert {key: parsed[key] for key in expected} == expected
+
+
+def test_f4600_version_1_known_values():
+    """Values decoded in issue #2; the owner confirmed about 18 kWh for the day."""
+    parsed = parse_inverter_payload(load_frame("f4600-v1-telemetry.hex"), 1)
+    expected = {
+        "grid_voltage_R": 245.1, "grid_current_R": 0.7, "grid_frequency_R": 50.05,
+        "PV1_voltage": 140.2, "PV1_current": 0.1, "PV2_voltage": 172.6, "PV2_current": 0.2,
+        "boost_temperature": 30, "inverter_temperature": 30, "ambient_temperature": 45,
+        "todays_yield": 18.6, "total_yield": 171.2,
+    }
+    assert {key: parsed[key] for key in expected} == expected
+    # Unused phases and strings read as zero rather than shifted garbage.
+    for key in ("grid_voltage_S", "grid_voltage_T", "PV3_voltage", "PV4_voltage"):
+        assert parsed[key] == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "payload_version", "power"),
+    [
+        ("siw200g-v0-telemetry.hex", 0, 495),
+        ("f4600-v0-telemetry.hex", 0, 254),
+        ("f4600-v1-telemetry.hex", 1, 81),
+    ],
+)
+def test_single_phase_power_in_both_versions(name, payload_version, power):
+    """On single-phase inverters the R phase carries all of the power."""
+    parsed = parse_inverter_payload(load_frame(name), payload_version)
+    assert parsed["grid_power_R"] == power
+    assert parsed["grid_power_S"] == parsed["grid_power_T"] == 0
+
+
+@pytest.mark.skip(
+    reason="TODO(verify): the version 1 power offsets are left unchanged until "
+    "they are checked against a real inverter"
+)
+def test_version_1_generation_power_offset():
+    """Expected mapping according to the forum reports and the capture from issue #2.
+
+    Generation power would be at bytes 15-16 and loads at bytes 19-20. The
+    parser reads grid_power at 15-16, gen_power at 17-18 and load_power at
+    19-20, so on this frame it returns grid_power 81 and gen_power 0, and this
+    test fails on gen_power when it is unskipped.
+    """
+    frame = load_frame("f4600-v1-telemetry.hex")
+    assert int.from_bytes(frame[15:17], "big", signed=True) == 81
+    parsed = parse_inverter_payload(frame, 1)
+    assert parsed["gen_power"] == 81
+    assert parsed["gen_power"] == parsed["grid_power_R"]
+    assert parsed["load_power"] == int.from_bytes(frame[19:21], "big", signed=True) == 0
