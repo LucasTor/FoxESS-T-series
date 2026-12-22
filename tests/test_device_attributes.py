@@ -47,6 +47,18 @@ def test_fixture_is_decoded():
     }
 
 
+def test_f4600_fixture_is_decoded():
+    """A second model: the versions match what the owner reported in issue #2."""
+    parsed = parse_device_attributes(load_frame("f4600-v1-firmware.hex"))
+    assert parsed == {
+        "master_version": "1.73",
+        "slave_version": "1.06",
+        "manager_version": "2.46",
+        "model": "F4600",
+    }
+    assert format_sw_version(parsed) == "Master 1.73, Slave 1.06, Manager 2.46"
+
+
 def test_attribute_frame_helper_reproduces_the_fixture():
     assert attribute_frame(FIRMWARE_FRAME[9:-4]) == FIRMWARE_FRAME
 

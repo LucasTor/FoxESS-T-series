@@ -228,8 +228,8 @@ async def test_status_with_a_real_version_1_frame(hass, no_reader):
 
     reader._handle_frame(good)
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.inverter_status").state == "online"
+    assert hass.states.get("sensor.foxess_t_series_inverter_status").state == "online"
 
     reader._handle_frame(with_fault_word(good, 1, 0x4, payload_version=1))
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.inverter_status").state == "error"
+    assert hass.states.get("sensor.foxess_t_series_inverter_status").state == "error"
