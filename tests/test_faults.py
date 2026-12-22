@@ -8,6 +8,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.foxess_tseries.const import DOMAIN
 from custom_components.foxess_tseries.helpers.inverter_payload import (
+    calculate_crc,
     fault_keys,
     parse_inverter_payload,
     validate_inverter_payload,
@@ -233,3 +234,39 @@ async def test_status_with_a_real_version_1_frame(hass, no_reader):
     reader._handle_frame(with_fault_word(good, 1, 0x4, payload_version=1))
     await hass.async_block_till_done()
     assert hass.states.get("sensor.foxess_t_series_inverter_status").state == "error"
+
+
+@pytest.mark.parametrize(
+    ("name", "wrong_version"),
+    [("f4600-v1-telemetry.hex", 0), ("t10-g3-original.hex", 1), ("t10-g3-rs485-telemetry.hex", 1)],
+)
+def test_wrong_payload_version_is_not_reported_as_a_fault(caplog, name, wrong_version):
+    """Read 6 bytes off, the fault block picks up other data that is not a fault."""
+    frame = load_frame(name)
+    assert any(parse_inverter_payload(frame, wrong_version)[key] for key in fault_keys)
+
+    reader = InverterReader(
+        host="192.168.0.50", port=502, serial_port=None, baudrate=9600, payload_version=wrong_version
+    )
+    payloads = []
+    reader.on_payload = payloads.append
+    reader._handle_frame(frame)
+
+    assert [payloads[0][key] for key in fault_keys] == [None] * 8
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1 and "payload version" in warnings[0]
+    assert not any("reports a fault" in message for message in warnings)
+
+
+def test_fault_is_kept_when_no_payload_version_fits(caplog):
+    """With the grid down the frequency is 0 for both versions; a fault must still show."""
+    frame = bytearray(with_fault_word(GOOD_FRAME, 2, 0x8))
+    frame[15:21] = b"\x00" * 6  # phase R voltage, current and frequency
+    frame[-4:-2] = calculate_crc(bytes(frame[2:-4]))
+    reader = make_reader()
+    payloads = []
+    reader.on_payload = payloads.append
+    reader._handle_frame(bytes(frame))
+    assert payloads[0]["grid_frequency_R"] == 0
+    assert payloads[0]["fault_2"] == 0x8
+    assert any("reports a fault" in r.getMessage() for r in caplog.records)
