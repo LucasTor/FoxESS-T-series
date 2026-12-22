@@ -2,6 +2,8 @@
 import logging
 from typing import Optional
 from .const import DOMAIN
+from .helpers.inverter_payload import fault_keys
+from homeassistant.const import EntityCategory
 from homeassistant.components.sensor import (
     SensorEntity,
     SensorDeviceClass,
@@ -83,22 +85,34 @@ async def async_setup_entry(
         'PV4_power'
     ]
 
+    status_sensor = FoxESSTSeriesStatusSensorEntity(config_entry.entry_id)
+    fault_sensors = {
+        fault_key: FoxESSTSeriesFaultSensorEntity(config_entry.entry_id, fault_key)
+        for fault_key in fault_keys
+    }
+
     reader = hass.data[DOMAIN][config_entry.entry_id]
 
     def on_payload(parsed_payload):
         for (sensor_key, sensor) in inverter_sensors.items():
             sensor.received_message(parsed_payload[sensor_key])
+        for (fault_key, sensor) in fault_sensors.items():
+            sensor.received_message(parsed_payload[fault_key])
+        has_fault = any(parsed_payload[fault_key] for fault_key in fault_keys)
+        status_sensor.set_status(STATUS_ERROR if has_fault else STATUS_ONLINE)
 
     def on_lost():
         _LOGGER.debug("Zeroing %s live sensors after loss of data", len(sensors_to_zero_on_lost))
         for sensor_key in sensors_to_zero_on_lost:
             inverter_sensors[sensor_key].received_message(0)
+        status_sensor.set_status(STATUS_OFFLINE)
 
     reader.on_payload = on_payload
     reader.on_lost = on_lost
 
-    _LOGGER.debug("Adding %s FoxESS T Series sensors to Home Assistant", len(inverter_sensors))
-    async_add_entities(inverter_sensors.values(), update_before_add=True)
+    entities = [*inverter_sensors.values(), status_sensor, *fault_sensors.values()]
+    _LOGGER.debug("Adding %s FoxESS T Series sensors to Home Assistant", len(entities))
+    async_add_entities(entities, update_before_add=True)
 
 def sensor_unique_id(entry_id: str, sensor_key: str) -> str:
     """Unique ID of a sensor, scoped to its config entry."""
@@ -139,5 +153,69 @@ class FoxESSTSeriesSensorEntity(SensorEntity):
         """Handle a new value. Called from the event loop."""
         _LOGGER.debug(f'Received {self.id} state: {str(val)}')
         self._state = str(val)
+        if self.hass is not None:
+            self.async_write_ha_state()
+
+
+STATUS_WAITING = "waiting"
+STATUS_ONLINE = "online"
+STATUS_OFFLINE = "offline"
+STATUS_ERROR = "error"
+
+
+class FoxESSTSeriesStatusSensorEntity(SensorEntity):
+    """Whether the inverter is sending data and whether it reports a fault.
+
+    waiting: no frame received yet since the integration started.
+    online: frames arrive and all fault words are zero.
+    error: frames arrive and at least one fault word is non-zero.
+    offline: no valid frame within the no-data timeout (the inverter sleeps at night).
+    """
+
+    _attr_should_poll = False
+    _attr_name = "Inverter Status"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [STATUS_WAITING, STATUS_ONLINE, STATUS_OFFLINE, STATUS_ERROR]
+    _attr_translation_key = "inverter_status"
+
+    def __init__(self, entry_id):
+        super().__init__()
+        self._attr_unique_id = sensor_unique_id(entry_id, "inverter_status")
+        self._attr_native_value = STATUS_WAITING
+
+    def set_status(self, status):
+        """Handle a new status. Called from the event loop."""
+        if status == self._attr_native_value:
+            return
+        _LOGGER.debug("Inverter status changed from %s to %s", self._attr_native_value, status)
+        self._attr_native_value = status
+        if self.hass is not None:
+            self.async_write_ha_state()
+
+
+class FoxESSTSeriesFaultSensorEntity(SensorEntity):
+    """One of the inverter's eight raw fault words, for reporting fault codes."""
+
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, entry_id, fault_key):
+        super().__init__()
+        self.id = fault_key
+        self._attr_unique_id = sensor_unique_id(entry_id, fault_key)
+        self._attr_name = ' '.join([part.title() for part in fault_key.split('_')])
+        self._attr_native_value = None
+
+    @property
+    def extra_state_attributes(self):
+        """The fault word as hexadecimal, which is how fault codes are usually written."""
+        if self._attr_native_value is None:
+            return None
+        return {"hex": f"0x{self._attr_native_value:08X}"}
+
+    def received_message(self, val):
+        """Handle a new value. Called from the event loop."""
+        self._attr_native_value = val
         if self.hass is not None:
             self.async_write_ha_state()

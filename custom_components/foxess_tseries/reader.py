@@ -18,6 +18,7 @@ from typing import Any
 import serialx
 
 from .helpers.inverter_payload import (
+    fault_keys,
     looks_plausible,
     parse_inverter_payload,
     suggest_payload_version,
@@ -125,6 +126,8 @@ class InverterReader:
         self._frames_ok = 0
         self._frames_rejected = 0
         self._payload_version_checked = False
+        # Fault words of the previous frame, to log only when they change.
+        self._last_fault_words: tuple[int, ...] | None = None
 
         _LOGGER.debug(
             "Reader created for %s (payload version %s, connect timeout %ss, "
@@ -371,7 +374,24 @@ class InverterReader:
         if self._values_zeroed:
             _LOGGER.debug("Data resumed after values were zeroed")
         self._values_zeroed = False
+        self._check_fault_words(parsed_payload)
         self.on_payload(parsed_payload)
+
+    def _check_fault_words(self, parsed_payload: dict[str, Any]) -> None:
+        """Warn when the inverter starts reporting a fault, or a different one."""
+        fault_words = tuple(parsed_payload.get(key) or 0 for key in fault_keys)
+        previous = self._last_fault_words
+        if fault_words == previous:
+            return
+        self._last_fault_words = fault_words
+        if any(fault_words):
+            _LOGGER.warning(
+                "Inverter at %s reports a fault. Fault words: %s",
+                self.describe(),
+                ", ".join(f"{key}=0x{word:08X}" for key, word in zip(fault_keys, fault_words)),
+            )
+        elif previous is not None and any(previous):
+            _LOGGER.info("Inverter at %s no longer reports a fault", self.describe())
 
     def _check_payload_version(self, data: bytes) -> None:
         """Warn once if the frame only makes sense with the other payload version."""

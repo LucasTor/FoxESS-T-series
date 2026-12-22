@@ -121,6 +121,21 @@ Add the integration **only once per inverter**. A second entry for the same conn
 - The inverter stops sending at night. After 5 minutes without a valid frame, the live values (power, voltage, current, frequency) are set to 0 so the last daytime reading does not stay on screen all night. Temperatures and yields keep their last value.
 - **Todays Yield** and **Total Yield** are energy sensors. Use **Total Yield** in the Energy dashboard as solar production.
 
+## Inverter status and fault codes
+
+The **Inverter Status** sensor tells you what the inverter is doing:
+
+| State | Meaning |
+|---|---|
+| Waiting for data (`waiting`) | No frame has been received since the integration started. |
+| Online (`online`) | Frames are arriving and the inverter reports no fault. |
+| Error (`error`) | Frames are arriving and at least one fault word is not zero. |
+| Offline (`offline`) | No valid frame for 5 minutes. This is normal at night. |
+
+The inverter sends its faults as eight 32-bit words. They are available as the diagnostic sensors **Fault 1** to **Fault 8**, which are disabled by default. Enable them from the device's entity list if you want to see or record them. Each one shows the word as a number, with the hexadecimal form in its `hex` attribute.
+
+When the fault words change to a non-zero value, the integration logs a warning with all eight words in hexadecimal, even if the fault sensors are disabled. The meaning of the individual bits is not decoded. If you open an issue about a fault, include that log line.
+
 ## Troubleshooting
 
 To see what the integration receives, go to **Settings > Devices & services > FoxESS T Series** and click **Enable debug logging**. Wait for a few frames (in daylight), then disable it to download the log. When opening an issue, attach that log along with your inverter model and firmware version.

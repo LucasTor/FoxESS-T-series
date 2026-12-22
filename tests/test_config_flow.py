@@ -106,7 +106,7 @@ async def test_two_entries_get_separate_sensors(hass, no_reader):
 
     registry = er.async_get(hass)
     for entry in (first, second):
-        assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 32
+        assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 41
 
 
 SERIAL_INPUT = {"serial_port": "/dev/ttyUSB0", "baudrate": 9600, "payload_version": 0}

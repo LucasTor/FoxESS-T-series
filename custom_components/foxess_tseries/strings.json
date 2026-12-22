@@ -34,6 +34,18 @@
       "already_configured": "An entry for this inverter connection already exists. Change its payload version from the integration's Configure button instead of adding it again."
     }
   },
+  "entity": {
+    "sensor": {
+      "inverter_status": {
+        "state": {
+          "waiting": "Waiting for data",
+          "online": "Online",
+          "offline": "Offline",
+          "error": "Error"
+        }
+      }
+    }
+  },
   "selector": {
     "connection_type": {
       "options": {
