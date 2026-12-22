@@ -260,8 +260,52 @@ async def test_silence_is_reported_as_lost_once(fast_timers, running):
     assert not polls
     assert len(lost) == 1
     assert reader._polls_failed >= 2
-    # The connection is kept: a sleeping inverter is not a broken link.
+    # A few failed polls do not close the connection.
     assert len(transport.connections) == 1
+
+
+async def test_tcp_connection_is_cycled_after_many_failed_polls(fast_timers, running, monkeypatch):
+    monkeypatch.setattr(modbus_reader_module, "TCP_CYCLE_AFTER_FAILED_POLLS", 3)
+    transport = FakeTransport(lambda request: None)
+    with patch.object(reader_module.asyncio, "open_connection", transport.open):
+        reader, polls, _ = running(make_reader())
+        reader.start()
+        await wait_for(lambda: len(transport.connections) >= 2)
+        assert transport.connections[0][1].closed
+        # The new connection is used and works once the device answers again.
+        transport.responder = inverter
+        await wait_for(lambda: polls)
+        await reader.async_stop()
+
+
+async def test_serial_port_is_not_cycled_after_failed_polls(fast_timers, running, monkeypatch):
+    monkeypatch.setattr(modbus_reader_module, "TCP_CYCLE_AFTER_FAILED_POLLS", 2)
+    transport = FakeTransport(lambda request: None)
+    with patch.object(reader_module.serialx, "open_serial_connection", transport.open):
+        reader, _, _ = running(make_reader(serial_port="/dev/ttyUSB0"))
+        reader.start()
+        await wait_for(lambda: reader._polls_failed >= 5)
+        await reader.async_stop()
+    assert len(transport.connections) == 1
+
+
+async def test_failing_callback_does_not_stop_polling(fast_timers, running, caplog):
+    transport = FakeTransport(inverter)
+    calls = []
+
+    def flaky(start, values):
+        calls.append(start)
+        if len(calls) == 1:
+            raise ValueError("boom")
+
+    with patch.object(reader_module.asyncio, "open_connection", transport.open):
+        reader, _, _ = running(make_reader())
+        reader.on_registers = flaky
+        reader.start()
+        await wait_for(lambda: len(calls) >= 3)
+        assert not reader._task.done()
+        await reader.async_stop()
+    assert any("Unexpected error while handling registers" in r.getMessage() for r in caplog.records)
 
 
 async def test_recovers_after_bad_and_exception_responses(fast_timers, running):

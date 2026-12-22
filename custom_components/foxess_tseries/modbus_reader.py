@@ -30,6 +30,10 @@ _LOGGER = logging.getLogger(__name__)
 RESPONSE_TIMEOUT = 3
 # Seconds of silence that mark the end of leftover bytes after a bad response.
 DRAIN_TIMEOUT = 0.1
+# Failed polls in a row before a TCP connection is closed and reopened. A
+# bridge that restarted without closing the socket would otherwise swallow
+# requests until the operating system gives up on the connection.
+TCP_CYCLE_AFTER_FAILED_POLLS = 30
 
 
 class ModbusPollingReader(InverterReader):
@@ -66,6 +70,7 @@ class ModbusPollingReader(InverterReader):
         )
         self._polls_ok = 0
         self._polls_failed = 0
+        self._failed_in_a_row = 0
         super().__init__(
             host=host,
             port=port,
@@ -107,8 +112,16 @@ class ModbusPollingReader(InverterReader):
                     "Poll of %s failed (%s: %s; total failed=%s)",
                     self.describe(), type(error).__name__, error, self._polls_failed,
                 )
+                self._failed_in_a_row += 1
                 await self._drain_input()
                 self._check_lost()
+                if not self.uses_serial and self._failed_in_a_row >= TCP_CYCLE_AFTER_FAILED_POLLS:
+                    _LOGGER.debug(
+                        "Cycling the TCP connection to %s:%s after %s failed polls",
+                        self._host, self._port, self._failed_in_a_row,
+                    )
+                    self._failed_in_a_row = 0
+                    await self.async_disconnect()
             except (asyncio.IncompleteReadError, ConnectionError, OSError, serialx.SerialException) as error:
                 self._polls_failed += 1
                 _LOGGER.debug(
@@ -126,9 +139,13 @@ class ModbusPollingReader(InverterReader):
                     self._polls_ok, self.describe(), len(values),
                     " ".join(f"{value:04x}" for value in values),
                 )
+                self._failed_in_a_row = 0
                 self._last_message = time.monotonic()
                 self._values_zeroed = False
-                self.on_registers(self._register_start, values)
+                try:
+                    self.on_registers(self._register_start, values)
+                except Exception:  # noqa: BLE001 - a failing callback must not stop the loop
+                    _LOGGER.exception("Unexpected error while handling registers from %s", self.describe())
 
             await asyncio.sleep(self._poll_interval)
 
