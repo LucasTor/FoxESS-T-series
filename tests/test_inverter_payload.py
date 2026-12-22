@@ -1,6 +1,8 @@
 """Tests for payload decoding and the payload version check."""
 import struct
 
+import pytest
+
 from custom_components.foxess_tseries.helpers.inverter_payload import (
     calculate_crc,
     parse_inverter_payload,
@@ -114,3 +116,20 @@ def test_suggest_returns_none_when_no_version_fits():
     frame = bytearray(build_frame(0))
     frame[9:9 + 62] = b"\x00" * 62  # all zeros: no plausible frequency either way
     assert suggest_payload_version(bytes(frame), 1) is None
+
+
+@pytest.mark.skip(
+    reason="TODO(verify): unconfirmed forum report for payload version 1; "
+    "to be checked against a real inverter before the offsets change"
+)
+def test_version_1_power_offsets_from_forum_reports():
+    """Expected mapping if the forum reports for the shifted firmware are right.
+
+    Generation power would be at bytes 15-16 and loads at bytes 19-20. The
+    parser currently reads grid_power at 15-16, gen_power at 17-18 and
+    load_power at 19-20, so this fails on gen_power when it is unskipped.
+    """
+    frame = build_frame(1)
+    parsed = parse_inverter_payload(frame, 1)
+    assert parsed["gen_power"] == int.from_bytes(frame[15:17], "big", signed=True)
+    assert parsed["load_power"] == int.from_bytes(frame[19:21], "big", signed=True)
