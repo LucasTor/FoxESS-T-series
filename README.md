@@ -10,6 +10,8 @@ The integration supports three ways of talking to the inverter:
 - RS485 USB Adapters (the one we tested and know it's working is the WaveShare RS485 to USB (B))
 - [ESPHome serial proxies](https://esphome.io/components/serial_proxy/): an ESP board with an RS485 transceiver, exposed to Home Assistant over the network by the ESPHome integration
 
+There is also an **experimental** fourth option, [Modbus polling](#modbus-polling-experimental), for newer firmware that no longer sends data by itself. It is an unfinished scaffold and does not create the usual sensors yet.
+
 To connect your inverter to any adapter (TCP, USB or ESP), on the newer models, please refer to [this guide](https://github.com/LucasTor/FoxESS-T-series/issues/2#issuecomment-2088445998), for older models, a RS485 comm port should be found on one of the connectors on the inverter.
 
 Home Assistant 2026.5 or newer is required (it introduced the serial port selector and the `serialx` driver used for USB adapters and ESPHome proxies).
@@ -63,7 +65,7 @@ If the ESPHome device is offline when Home Assistant starts, the integration wai
 
 ## Connecting through an Elfin EW11 (RS485 to Wi-Fi/TCP bridge)
 
-The inverter does not answer Modbus requests. It pushes a status frame on its own, periodically and only while there is sunlight. The EW11 has to forward those raw bytes untouched, so **the serial port protocol must be `None`, not `Modbus`**. This is the most common setup mistake.
+With the normal connection types the inverter does not answer Modbus requests. It pushes a status frame on its own, periodically and only while there is sunlight. The EW11 has to forward those raw bytes untouched, so **the serial port protocol must be `None`, not `Modbus`**. This is the most common setup mistake.
 
 In the EW11 web interface (by default at the bridge's IP address):
 
@@ -101,6 +103,16 @@ Then add this integration, choose **RS485 to TCP bridge (IP address)** and enter
 ## Connecting through an RS485 USB adapter
 
 Plug the adapter into the Home Assistant host, add this integration, choose **Serial port (USB adapter or ESPHome serial proxy)** and pick the adapter from the list. Leave the baud rate at 9600. You do not need an IP address for this connection type.
+
+## Modbus polling (experimental)
+
+> **Experimental and unfinished.** Use the normal connection types above unless your inverter has stopped sending data after a firmware update.
+
+Newer T10-G3 firmware (master version 1.58) is reported to stop sending its status frame and to answer standard Modbus RTU requests instead (slave 1, 9600 8N1, functions 03/04, live data in registers 39000–39159). The connection type **Modbus polling (experimental, newer firmware)** polls a register range on an interval (10 seconds by default) over an RS485 to TCP bridge or a serial port.
+
+What it does today: it connects, polls and reports how many registers were read in one diagnostic sensor, **Modbus Registers Read**. The raw registers go to the debug log. What it does not do: create power, voltage, yield or any other normal sensor, because the register map is not known yet.
+
+See [docs/modbus-polling.md](docs/modbus-polling.md) for what is missing and how to help with register dumps.
 
 ## Configuring the payload version
 
@@ -142,3 +154,4 @@ This integration was mainly tested by me, so feel free to test it and open any i
 ## TODO List
 
 - Request data from the inverter instead of waiting for its periodic frame, for faster updates (see [#1](https://github.com/LucasTor/FoxESS-T-series/issues/1)).
+- Finish the experimental Modbus polling mode once a register map is available (see [docs/modbus-polling.md](docs/modbus-polling.md)).

@@ -1,7 +1,9 @@
 """FoxESS T Series sensor platform."""
 import logging
 from typing import Optional
-from .const import DOMAIN
+from .const import CONF_CONNECTION_TYPE, CONNECTION_TYPE_MODBUS, DOMAIN
+from .modbus_registers import decode_registers
+from homeassistant.const import EntityCategory
 from homeassistant.components.sensor import (
     SensorEntity,
     SensorDeviceClass,
@@ -15,6 +17,12 @@ async def async_setup_entry(
     config_entry,
     async_add_entities,
 ):
+    if config_entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_MODBUS:
+        # Experimental Modbus polling: there is no register map yet, so the
+        # usual sensors are not created. See docs/modbus-polling.md.
+        _setup_modbus_placeholder(hass, config_entry, async_add_entities)
+        return
+
     def make_sensor(id, unit, device_class=None, state_class=None):
         return FoxESSTSeriesSensorEntity(config_entry.entry_id, id, unit, device_class, state_class)
 
@@ -139,5 +147,49 @@ class FoxESSTSeriesSensorEntity(SensorEntity):
         """Handle a new value. Called from the event loop."""
         _LOGGER.debug(f'Received {self.id} state: {str(val)}')
         self._state = str(val)
+        if self.hass is not None:
+            self.async_write_ha_state()
+
+
+def _setup_modbus_placeholder(hass, config_entry, async_add_entities):
+    """Add the single placeholder sensor of the experimental Modbus polling mode."""
+    reader = hass.data[DOMAIN][config_entry.entry_id]
+    sensor = FoxESSTSeriesModbusRegistersSensorEntity(config_entry.entry_id)
+    reader.on_registers = sensor.received_registers
+    reader.on_lost = sensor.lost
+    _LOGGER.debug("Adding the Modbus polling placeholder sensor to Home Assistant")
+    async_add_entities([sensor])
+
+
+class FoxESSTSeriesModbusRegistersSensorEntity(SensorEntity):
+    """PLACEHOLDER for the experimental Modbus polling mode.
+
+    Shows how many registers the last poll returned, so the connection can be
+    checked. The raw registers are in the debug log. The attributes hold the
+    placeholder entries of the register map, which do not mean anything yet.
+    """
+
+    _attr_should_poll = False
+    _attr_name = "Modbus Registers Read"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, entry_id):
+        super().__init__()
+        self._attr_unique_id = sensor_unique_id(entry_id, "modbus_registers_read")
+        self._attr_native_value = None
+        self._attr_extra_state_attributes = {}
+
+    def received_registers(self, start, values):
+        """Handle the registers of one poll. Called from the event loop."""
+        self._attr_native_value = len(values)
+        self._attr_extra_state_attributes = {"register_start": start, **decode_registers(start, values)}
+        if self.hass is not None:
+            self.async_write_ha_state()
+
+    def lost(self):
+        """No answer within the no-data timeout. Called from the event loop."""
+        self._attr_native_value = 0
+        self._attr_extra_state_attributes = {}
         if self.hass is not None:
             self.async_write_ha_state()
