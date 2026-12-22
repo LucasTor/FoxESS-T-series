@@ -9,14 +9,27 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CONF_BAUDRATE,
+    CONF_CONNECTION_TYPE,
+    CONF_FUNCTION_CODE,
     CONF_IP_ADDRESS,
     CONF_PAYLOAD_VERSION,
+    CONF_POLL_INTERVAL,
     CONF_PORT,
+    CONF_REGISTER_COUNT,
+    CONF_REGISTER_START,
     CONF_SERIAL_PORT,
+    CONF_SLAVE_ID,
+    CONNECTION_TYPE_MODBUS,
     DEFAULT_BAUDRATE,
+    DEFAULT_FUNCTION_CODE,
     DEFAULT_PAYLOAD_VERSION,
+    DEFAULT_POLL_INTERVAL,
+    DEFAULT_REGISTER_COUNT,
+    DEFAULT_REGISTER_START,
+    DEFAULT_SLAVE_ID,
     DOMAIN,
 )
+from .modbus_reader import ModbusPollingReader
 from .reader import InverterReader
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,6 +43,31 @@ def get_payload_version(entry) -> int:
         CONF_PAYLOAD_VERSION,
         entry.data.get(CONF_PAYLOAD_VERSION, DEFAULT_PAYLOAD_VERSION),
     ))
+
+
+def uses_modbus_polling(entry) -> bool:
+    """True for entries set up with the experimental Modbus polling mode."""
+    return entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_MODBUS
+
+
+def create_reader(entry) -> InverterReader:
+    """Build the reader matching the entry's connection mode."""
+    transport = {
+        "host": entry.data.get(CONF_IP_ADDRESS),
+        "port": entry.data.get(CONF_PORT),
+        "serial_port": entry.data.get(CONF_SERIAL_PORT) or None,
+        "baudrate": entry.data.get(CONF_BAUDRATE, DEFAULT_BAUDRATE),
+    }
+    if uses_modbus_polling(entry):
+        return ModbusPollingReader(
+            **transport,
+            slave_id=entry.data.get(CONF_SLAVE_ID, DEFAULT_SLAVE_ID),
+            function_code=entry.data.get(CONF_FUNCTION_CODE, DEFAULT_FUNCTION_CODE),
+            register_start=entry.data.get(CONF_REGISTER_START, DEFAULT_REGISTER_START),
+            register_count=entry.data.get(CONF_REGISTER_COUNT, DEFAULT_REGISTER_COUNT),
+            poll_interval=entry.data.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL),
+        )
+    return InverterReader(**transport, payload_version=get_payload_version(entry))
 
 
 async def async_migrate_entry(hass, entry) -> bool:
@@ -63,13 +101,7 @@ async def async_migrate_entry(hass, entry) -> bool:
 async def async_setup_entry(hass, entry) -> bool:
     """Set up platform from a ConfigEntry."""
     _LOGGER.debug("Setting up entry %s with data %s", entry.entry_id, dict(entry.data))
-    reader = InverterReader(
-        host=entry.data.get(CONF_IP_ADDRESS),
-        port=entry.data.get(CONF_PORT),
-        serial_port=entry.data.get(CONF_SERIAL_PORT) or None,
-        baudrate=entry.data.get(CONF_BAUDRATE, DEFAULT_BAUDRATE),
-        payload_version=get_payload_version(entry),
-    )
+    reader = create_reader(entry)
 
     if reader.uses_serial:
         # A serial port (local USB or ESPHome serial proxy) should always be

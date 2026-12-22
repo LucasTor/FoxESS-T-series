@@ -24,11 +24,44 @@
           "baudrate": "Baud rate",
           "payload_version": "Payload Version (Check documentation)"
         }
+      },
+      "modbus": {
+        "title": "Modbus polling (experimental)",
+        "description": "For newer firmware that no longer sends data by itself and answers Modbus RTU requests instead. This mode is an unfinished scaffold: it polls registers but does not create the usual sensors yet. Choose how the inverter's RS485 port is reached.",
+        "data": {
+          "modbus_transport": "Transport"
+        }
+      },
+      "modbus_tcp": {
+        "title": "Modbus polling over an RS485 to TCP bridge (experimental)",
+        "description": "The bridge must pass the serial bytes through unchanged (Modbus RTU over TCP, not Modbus TCP).",
+        "data": {
+          "ip_address": "IP Address",
+          "port": "Port",
+          "slave_id": "Modbus slave address",
+          "function_code": "Read function (3 = holding registers, 4 = input registers)",
+          "register_start": "First register",
+          "register_count": "Number of registers",
+          "poll_interval": "Seconds between polls"
+        }
+      },
+      "modbus_serial": {
+        "title": "Modbus polling over a serial port (experimental)",
+        "data": {
+          "serial_port": "Serial port",
+          "baudrate": "Baud rate",
+          "slave_id": "Modbus slave address",
+          "function_code": "Read function (3 = holding registers, 4 = input registers)",
+          "register_start": "First register",
+          "register_count": "Number of registers",
+          "poll_interval": "Seconds between polls"
+        }
       }
     },
     "error": {
       "cannot_connect": "Unable to reach inverter.",
-      "esphome_not_ready": "The ESPHome device is not connected yet. Wait for it to come online and try again."
+      "esphome_not_ready": "The ESPHome device is not connected yet. Wait for it to come online and try again.",
+      "invalid_register_range": "The register range ends above 65535."
     },
     "abort": {
       "already_configured": "An entry for this inverter connection already exists. Change its payload version from the integration's Configure button instead of adding it again."
@@ -36,6 +69,13 @@
   },
   "selector": {
     "connection_type": {
+      "options": {
+        "tcp": "RS485 to TCP bridge (IP address)",
+        "serial": "Serial port (USB adapter or ESPHome serial proxy)",
+        "modbus": "Modbus polling (experimental, newer firmware)"
+      }
+    },
+    "modbus_transport": {
       "options": {
         "tcp": "RS485 to TCP bridge (IP address)",
         "serial": "Serial port (USB adapter or ESPHome serial proxy)"
