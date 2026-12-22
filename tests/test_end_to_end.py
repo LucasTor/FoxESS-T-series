@@ -95,6 +95,8 @@ async def test_version_1_inverter_over_tcp(hass, bridge):
         await bridge.send(load_frame("f4600-v1-firmware.hex") + load_frame("f4600-v1-telemetry.hex"))
         await wait_for(lambda: state(hass, "inverter_status") == "online")
 
+        assert state(hass, "generation_power") == "81"
+        assert state(hass, "grid_power") == "0"
         assert state(hass, "grid_voltage_r") == "245.1"
         assert state(hass, "grid_frequency_r") == "50.05"
         assert state(hass, "grid_power_r") == "81"

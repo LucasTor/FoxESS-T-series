@@ -92,18 +92,18 @@ def parse_inverter_payload(payload, payload_version):
         msg_len = int(payload[7:9].hex(), 16)
         garbage_bytes = msg_len - 62 if payload_version == 0 else msg_len - 68
 
-        # TODO(verify): payload version 1 power offsets. Forum reports for the
-        # shifted firmware put generation power at bytes 15-16 and loads at
-        # bytes 19-20. This format reads grid_power at 15-16, gen_power at
-        # 17-18 and load_power at 19-20, so generation may be one field off.
-        # The only real version 1 capture (tests/fixtures/f4600-v1-telemetry.hex,
-        # from issue #2) agrees with the forum: bytes 15-16 hold 81, the same
-        # as its phase power, and bytes 17-18 hold 0, so it decodes as
-        # grid_power 81 and gen_power 0. Left unchanged until it is checked
-        # against a real version 1 inverter; see the skipped test in
-        # tests/test_fixture_frames.py.
+        # Payload version 1 has 6 more bytes than version 0, all of them in the
+        # three power fields at the start: each one takes 4 bytes instead of 2,
+        # with the value in the low 2 bytes. Generation power is therefore at
+        # bytes 15-16 and load power at 19-20, as the forum reports say and as
+        # the capture in tests/fixtures/f4600-v1-telemetry.hex shows (bytes
+        # 15-16 hold 81 W, equal to its phase power). Everything after them is
+        # the version 0 layout shifted by 6 bytes.
+        # TODO(verify): grid_power at bytes 11-12 follows from that pattern but
+        # is 0 in every capture, so its position has not been seen in use.
         values = struct.unpack(
-            f'> 3x i 2x 31h i {garbage_bytes}x' if payload_version == 0 else f'> 3x i 8x 31h i {garbage_bytes}x',
+            f'> 3x i 2x 31h i {garbage_bytes}x' if payload_version == 0
+            else f'> 3x i 2x 2x h 2x h 2x h 28h i {garbage_bytes}x',
             payload
         )
 

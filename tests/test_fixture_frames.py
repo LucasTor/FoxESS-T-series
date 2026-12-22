@@ -152,21 +152,25 @@ def test_single_phase_power_in_both_versions(name, payload_version, power):
     assert parsed["grid_power_S"] == parsed["grid_power_T"] == 0
 
 
-@pytest.mark.skip(
-    reason="TODO(verify): the version 1 power offsets are left unchanged until "
-    "they are checked against a real inverter"
-)
-def test_version_1_generation_power_offset():
-    """Expected mapping according to the forum reports and the capture from issue #2.
-
-    Generation power would be at bytes 15-16 and loads at bytes 19-20. The
-    parser reads grid_power at 15-16, gen_power at 17-18 and load_power at
-    19-20, so on this frame it returns grid_power 81 and gen_power 0, and this
-    test fails on gen_power when it is unskipped.
-    """
+def test_version_1_power_offsets():
+    """Generation power is at bytes 15-16 and load power at 19-20 (issue #2, forum reports)."""
     frame = load_frame("f4600-v1-telemetry.hex")
     assert int.from_bytes(frame[15:17], "big", signed=True) == 81
     parsed = parse_inverter_payload(frame, 1)
     assert parsed["gen_power"] == 81
     assert parsed["gen_power"] == parsed["grid_power_R"]
     assert parsed["load_power"] == int.from_bytes(frame[19:21], "big", signed=True) == 0
+    assert parsed["grid_power"] == int.from_bytes(frame[11:13], "big", signed=True) == 0
+
+
+def test_version_1_power_fields_use_the_low_word():
+    """Each power field is 4 bytes wide in version 1, with the value in the last 2."""
+    from custom_components.foxess_tseries.helpers.inverter_payload import calculate_crc
+
+    frame = bytearray(load_frame("f4600-v1-telemetry.hex"))
+    frame[9:21] = bytes.fromhex("0000" "fed4" "0000" "0bb8" "0000" "04b0")
+    frame[-4:-2] = calculate_crc(bytes(frame[2:-4]))
+    parsed = parse_inverter_payload(bytes(frame), 1)
+    assert (parsed["grid_power"], parsed["gen_power"], parsed["load_power"]) == (-300, 3000, 1200)
+    # The fields after them are untouched.
+    assert parsed["grid_voltage_R"] == 245.1
