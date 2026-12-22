@@ -14,7 +14,12 @@ from custom_components.foxess_tseries.helpers.inverter_payload import (
 )
 from custom_components.foxess_tseries.reader import InverterReader
 
-from .fixture_frames import TELEMETRY_FIXTURES, load_frame, with_fault_word
+from .fixture_frames import (
+    TELEMETRY_FIXTURES,
+    V1_TELEMETRY_FIXTURES,
+    load_frame,
+    with_fault_word,
+)
 from .test_inverter_payload import build_frame
 
 TCP_DATA = {"connection_type": "tcp", "ip_address": "192.168.0.50", "port": 502, "payload_version": 0}
@@ -27,6 +32,32 @@ FAULT_FRAME = with_fault_word(GOOD_FRAME, 3, 0x00000100)
 def test_fixtures_report_no_faults(name):
     parsed = parse_inverter_payload(load_frame(name), 0)
     assert [parsed[key] for key in fault_keys] == [0] * 8
+
+
+@pytest.mark.parametrize("name", V1_TELEMETRY_FIXTURES)
+def test_version_1_fixtures_report_no_faults(name):
+    parsed = parse_inverter_payload(load_frame(name), 1)
+    assert [parsed[key] for key in fault_keys] == [0] * 8
+
+
+def test_fault_block_position_matches_between_real_frames():
+    """The bytes right after the block are the same in both layouts, 6 bytes apart."""
+    version_0 = load_frame("t10-g3-original.hex")
+    version_1 = load_frame("f4600-v1-telemetry.hex")
+    marker = bytes.fromhex("00020002")
+    assert version_0[125:157] == b"\x00" * 32 and version_0[157:161] == marker
+    assert version_1[131:163] == b"\x00" * 32 and version_1[163:167] == marker
+    # Read 6 bytes early, the version 1 block would swallow other data.
+    assert version_1[125:131] != b"\x00" * 6
+
+
+def test_fault_word_in_a_real_version_1_frame():
+    frame = with_fault_word(load_frame("f4600-v1-telemetry.hex"), 8, 0x00010000, payload_version=1)
+    assert validate_inverter_payload(frame)
+    parsed = parse_inverter_payload(frame, 1)
+    assert parsed["fault_8"] == 0x00010000
+    assert [parsed[key] for key in fault_keys[:7]] == [0] * 7
+    assert parsed["todays_yield"] == 18.6
 
 
 def test_fault_frame_is_still_a_valid_frame():
@@ -102,8 +133,10 @@ def test_reader_warns_when_fault_words_become_non_zero(caplog):
     assert any("no longer reports a fault" in r.getMessage() for r in caplog.records)
 
 
-async def setup_entry(hass, enable=()):
-    entry = MockConfigEntry(domain=DOMAIN, data=TCP_DATA, version=2)
+async def setup_entry(hass, enable=(), payload_version=0):
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={**TCP_DATA, "payload_version": payload_version}, version=2
+    )
     entry.add_to_hass(hass)
     registry = er.async_get(hass)
     for key in enable:
@@ -186,3 +219,17 @@ async def test_enabled_fault_sensor_reports_the_word(hass, no_reader):
     reader.on_lost()
     await hass.async_block_till_done()
     assert hass.states.get("sensor.fault_3").state == "256"
+
+
+async def test_status_with_a_real_version_1_frame(hass, no_reader):
+    entry = await setup_entry(hass, payload_version=1)
+    reader = hass.data[DOMAIN][entry.entry_id]
+    good = load_frame("f4600-v1-telemetry.hex")
+
+    reader._handle_frame(good)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.inverter_status").state == "online"
+
+    reader._handle_frame(with_fault_word(good, 1, 0x4, payload_version=1))
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.inverter_status").state == "error"
