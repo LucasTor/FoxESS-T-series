@@ -27,8 +27,13 @@ TOTAL_YIELD = 277696
 
 
 def build_frame(payload_version: int) -> bytes:
-    extra = b"\x00" * 6 if payload_version == 1 else b""
-    data = extra + struct.pack(">31hi", *SHORTS, TOTAL_YIELD) + b"\x00" * 88
+    if payload_version == 1:
+        # Version 1 widens the three power fields to 4 bytes each (value in
+        # the low 2 bytes), which is where its 6 extra bytes come from.
+        powers = struct.pack(">3i", *SHORTS[:3])
+    else:
+        powers = struct.pack(">3h", *SHORTS[:3])
+    data = powers + struct.pack(">28hi", *SHORTS[3:], TOTAL_YIELD) + b"\x00" * 88
     body = b"\x02" + struct.pack(">i", 0x6AFC165A) + struct.pack(">H", len(data)) + data
     return b"\x7e\x7e" + body + calculate_crc(body) + b"\xe7\xe7"
 
@@ -43,6 +48,7 @@ def test_decodes_with_matching_version():
         parsed = parse_inverter_payload(build_frame(version), version)
         assert parsed["grid_voltage_R"] == 240.1
         assert parsed["grid_frequency_R"] == 60.04
+        assert (parsed["grid_power"], parsed["gen_power"], parsed["load_power"]) == (0, 495, 0)
         assert parsed["grid_power_R"] == 495
         assert parsed["PV2_voltage"] == 273.7
         assert parsed["inverter_temperature"] == 33
