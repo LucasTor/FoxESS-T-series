@@ -1,7 +1,7 @@
 """FoxESS T Series sensor platform."""
 import logging
 from typing import Optional
-from .const import DOMAIN
+from .const import CONF_UNAVAILABLE_WHEN_ASLEEP, DEFAULT_UNAVAILABLE_WHEN_ASLEEP, DOMAIN
 from .helpers.inverter_payload import fault_keys
 from homeassistant.const import EntityCategory
 from homeassistant.components.sensor import (
@@ -101,10 +101,20 @@ async def async_setup_entry(
         has_fault = any(parsed_payload[fault_key] for fault_key in fault_keys)
         status_sensor.set_status(STATUS_ERROR if has_fault else STATUS_ONLINE)
 
+    unavailable_when_asleep = config_entry.options.get(
+        CONF_UNAVAILABLE_WHEN_ASLEEP, DEFAULT_UNAVAILABLE_WHEN_ASLEEP
+    )
+
     def on_lost():
-        _LOGGER.debug("Zeroing %s live sensors after loss of data", len(sensors_to_zero_on_lost))
-        for sensor_key in sensors_to_zero_on_lost:
-            inverter_sensors[sensor_key].received_message(0)
+        # Temperatures and yields are not in this list and keep their last value.
+        if unavailable_when_asleep:
+            _LOGGER.debug("Marking %s live sensors unavailable after loss of data", len(sensors_to_zero_on_lost))
+            for sensor_key in sensors_to_zero_on_lost:
+                inverter_sensors[sensor_key].set_unavailable()
+        else:
+            _LOGGER.debug("Zeroing %s live sensors after loss of data", len(sensors_to_zero_on_lost))
+            for sensor_key in sensors_to_zero_on_lost:
+                inverter_sensors[sensor_key].received_message(0)
         status_sensor.set_status(STATUS_OFFLINE)
 
     reader.on_payload = on_payload
@@ -143,6 +153,10 @@ class FoxESSTSeriesSensorEntity(SensorEntity):
         return self._state
     
     @property
+    def available(self) -> bool:
+        return self._available
+
+    @property
     def should_poll(self):
         return False
     
@@ -153,6 +167,13 @@ class FoxESSTSeriesSensorEntity(SensorEntity):
         """Handle a new value. Called from the event loop."""
         _LOGGER.debug(f'Received {self.id} state: {str(val)}')
         self._state = str(val)
+        self._available = True
+        if self.hass is not None:
+            self.async_write_ha_state()
+
+    def set_unavailable(self):
+        """Mark the sensor unavailable until the next value. Called from the event loop."""
+        self._available = False
         if self.hass is not None:
             self.async_write_ha_state()
 

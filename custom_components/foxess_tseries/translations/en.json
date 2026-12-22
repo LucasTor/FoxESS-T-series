@@ -60,7 +60,11 @@
         "title": "FoxESS T Series options",
         "description": "Payload version 0 is used by older firmwares, 1 by newer ones that add 6 bytes after the header. If the values look shifted (e.g. grid frequency is not around 50/60 Hz), try the other version.",
         "data": {
-          "payload_version": "Payload Version (Check documentation)"
+          "payload_version": "Payload Version (Check documentation)",
+          "unavailable_when_asleep": "Mark live values unavailable when the inverter sleeps"
+        },
+        "data_description": {
+          "unavailable_when_asleep": "The inverter stops sending data at night. Off: power, voltage, current and frequency are set to 0 after 5 minutes without data. On: they become unavailable instead. Temperatures and yields keep their last value either way."
         }
       }
     }

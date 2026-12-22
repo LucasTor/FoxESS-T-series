@@ -119,6 +119,7 @@ Add the integration **only once per inverter**. A second entry for the same conn
 
 - Values update each time the inverter sends a frame, so the refresh rate is set by the inverter, not by Home Assistant.
 - The inverter stops sending at night. After 5 minutes without a valid frame, the live values (power, voltage, current, frequency) are set to 0 so the last daytime reading does not stay on screen all night. Temperatures and yields keep their last value.
+- If you would rather see those live values as *unavailable* at night, turn on **Mark live values unavailable when the inverter sleeps** under **Settings > Devices & services > FoxESS T Series > Configure**. It is off by default. With it on, the live values become unavailable after the same 5 minutes and come back with the first frame in the morning. Temperatures and yields still keep their last value. Keep it off if you have automations or template sensors that expect a number at night.
 - **Todays Yield** and **Total Yield** are energy sensors. Use **Total Yield** in the Energy dashboard as solar production.
 
 ## Inverter status and fault codes
