@@ -120,11 +120,26 @@ Add the integration **only once per inverter**. A second entry for the same conn
 - Values update each time the inverter sends a frame, so the refresh rate is set by the inverter, not by Home Assistant.
 - The inverter stops sending at night. After 5 minutes without a valid frame, the live values (power, voltage, current, frequency) are set to 0 so the last daytime reading does not stay on screen all night. Temperatures and yields keep their last value.
 - If you would rather see those live values as *unavailable* at night, turn on **Mark live values unavailable when the inverter sleeps** under **Settings > Devices & services > FoxESS T Series > Configure**. It is off by default. With it on, the live values become unavailable after the same 5 minutes and come back with the first frame in the morning. Temperatures and yields still keep their last value. Keep it off if you have automations or template sensors that expect a number at night.
-- **Todays Yield** and **Total Yield** are energy sensors. Use **Total Yield** in the Energy dashboard as solar production.
+- **Yield today** and **Total yield** are energy sensors. Use **Total yield** in the Energy dashboard as solar production.
+
+## Device and entities
+
+Each configured inverter shows up as one device named **FoxESS T Series** (manufacturer FoxESS) that holds all of its entities. Some inverters also send a frame with their model and firmware versions. When one arrives, the device page shows the model (for example `T10-G3`) and the master, slave and manager firmware versions. If your inverter never sends that frame, those fields stay empty and everything else works the same.
+
+Entity names are built from the device name and a translated sensor name, for example **FoxESS T Series PV1 voltage**, **FoxESS T Series Grid power** and **FoxESS T Series Total yield**.
+
+**PV3 and PV4** voltage, current and power are disabled by default on new installations, because most inverters only use two strings. To use them, open the device, expand the disabled entities and enable the ones you need.
+
+### Upgrading from 1.2.0 or older
+
+- Entity **names** change to the new style (for example "Grid Voltage R" becomes "FoxESS T Series Grid voltage R", and "Todays Yield" becomes "FoxESS T Series Yield today"). A name you set yourself is kept.
+- Entity **IDs** such as `sensor.grid_power` do not change, and neither do the unique IDs, so history, statistics, dashboards and automations keep working.
+- PV3 and PV4 entities that already exist stay enabled.
+- Sensor values are now reported to Home Assistant as numbers rather than text. Temperatures are therefore converted if your Home Assistant uses Fahrenheit.
 
 ## Inverter status and fault codes
 
-The **Inverter Status** sensor tells you what the inverter is doing:
+The **Inverter status** sensor tells you what the inverter is doing:
 
 | State | Meaning |
 |---|---|
@@ -133,7 +148,7 @@ The **Inverter Status** sensor tells you what the inverter is doing:
 | Error (`error`) | Frames are arriving and at least one fault word is not zero. |
 | Offline (`offline`) | No valid frame for 5 minutes. This is normal at night. |
 
-The inverter sends its faults as eight 32-bit words. They are available as the diagnostic sensors **Fault 1** to **Fault 8**, which are disabled by default. Enable them from the device's entity list if you want to see or record them. Each one shows the word as a number, with the hexadecimal form in its `hex` attribute.
+The inverter sends its faults as eight 32-bit words. They are available as the diagnostic sensors **Fault word 1** to **Fault word 8**, which are disabled by default. Enable them from the device's entity list if you want to see or record them. Each one shows the word as a number, with the hexadecimal form in its `hex` attribute.
 
 When the fault words change to a non-zero value, the integration logs a warning with all eight words in hexadecimal, even if the fault sensors are disabled. The meaning of the individual bits is not decoded. If you open an issue about a fault, include that log line.
 

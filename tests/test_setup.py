@@ -77,30 +77,30 @@ async def test_sensors_update_and_zero(hass, no_reader):
 
     reader._handle_frame(build_frame(0))
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.grid_voltage_r").state == "240.1"
-    assert hass.states.get("sensor.gen_power").state == "495"
-    assert hass.states.get("sensor.inverter_temperature").state == "33"
-    assert hass.states.get("sensor.total_yield").state == "27769.6"
+    assert hass.states.get("sensor.foxess_t_series_grid_voltage_r").state == "240.1"
+    assert hass.states.get("sensor.foxess_t_series_generation_power").state == "495"
+    assert hass.states.get("sensor.foxess_t_series_inverter_temperature").state == "33"
+    assert hass.states.get("sensor.foxess_t_series_total_yield").state == "27769.6"
 
     reader.on_lost()
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.grid_voltage_r").state == "0"
-    assert hass.states.get("sensor.gen_power").state == "0"
+    assert hass.states.get("sensor.foxess_t_series_grid_voltage_r").state == "0"
+    assert hass.states.get("sensor.foxess_t_series_generation_power").state == "0"
     # Temperatures and yields keep their last value overnight.
-    assert hass.states.get("sensor.inverter_temperature").state == "33"
-    assert hass.states.get("sensor.total_yield").state == "27769.6"
+    assert hass.states.get("sensor.foxess_t_series_inverter_temperature").state == "33"
+    assert hass.states.get("sensor.foxess_t_series_total_yield").state == "27769.6"
 
 
 async def test_power_sensors_use_watts(hass, no_reader):
     entry = await setup_entry(hass, TCP_DATA)
     hass.data[DOMAIN][entry.entry_id]._handle_frame(build_frame(0))
     await hass.async_block_till_done()
-    for sensor in ("grid_power", "gen_power", "load_power", "grid_power_r", "pv1_power"):
-        assert hass.states.get(f"sensor.{sensor}").attributes["unit_of_measurement"] == "W"
+    for sensor in ("grid_power", "generation_power", "load_power", "grid_power_r", "pv1_power"):
+        assert hass.states.get(f"sensor.foxess_t_series_{sensor}").attributes["unit_of_measurement"] == "W"
 
 
-LIVE_SENSORS = ("grid_power", "gen_power", "grid_voltage_r", "grid_current_r", "grid_frequency_r", "grid_power_r", "pv1_voltage", "pv1_power")
-KEPT_SENSORS = {"inverter_temperature": "33", "todays_yield": "16.5", "total_yield": "27769.6"}
+LIVE_SENSORS = ("grid_power", "generation_power", "grid_voltage_r", "grid_current_r", "grid_frequency_r", "grid_power_r", "pv1_voltage", "pv1_power")
+KEPT_SENSORS = {"inverter_temperature": "33", "yield_today": "16.5", "total_yield": "27769.6"}
 
 
 async def test_sleep_option_is_off_by_default(hass, no_reader):
@@ -110,9 +110,9 @@ async def test_sleep_option_is_off_by_default(hass, no_reader):
     reader.on_lost()
     await hass.async_block_till_done()
     for sensor in LIVE_SENSORS:
-        assert hass.states.get(f"sensor.{sensor}").state == "0"
+        assert hass.states.get(f"sensor.foxess_t_series_{sensor}").state == "0"
     for sensor, value in KEPT_SENSORS.items():
-        assert hass.states.get(f"sensor.{sensor}").state == value
+        assert hass.states.get(f"sensor.foxess_t_series_{sensor}").state == value
 
 
 async def test_sleep_option_marks_live_values_unavailable(hass, no_reader):
@@ -121,19 +121,19 @@ async def test_sleep_option_marks_live_values_unavailable(hass, no_reader):
 
     reader._handle_frame(build_frame(0))
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.grid_voltage_r").state == "240.1"
+    assert hass.states.get("sensor.foxess_t_series_grid_voltage_r").state == "240.1"
 
     reader.on_lost()
     await hass.async_block_till_done()
     for sensor in LIVE_SENSORS:
-        assert hass.states.get(f"sensor.{sensor}").state == "unavailable"
+        assert hass.states.get(f"sensor.foxess_t_series_{sensor}").state == "unavailable"
     # Temperatures and yields keep their last value overnight.
     for sensor, value in KEPT_SENSORS.items():
-        assert hass.states.get(f"sensor.{sensor}").state == value
-    assert hass.states.get("sensor.inverter_status").state == "offline"
+        assert hass.states.get(f"sensor.foxess_t_series_{sensor}").state == value
+    assert hass.states.get("sensor.foxess_t_series_inverter_status").state == "offline"
 
     # The first frame in the morning brings the values back.
     reader._handle_frame(build_frame(0))
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.grid_voltage_r").state == "240.1"
-    assert hass.states.get("sensor.gen_power").state == "495"
+    assert hass.states.get("sensor.foxess_t_series_grid_voltage_r").state == "240.1"
+    assert hass.states.get("sensor.foxess_t_series_generation_power").state == "495"
