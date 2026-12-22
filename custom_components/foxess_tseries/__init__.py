@@ -17,6 +17,7 @@ from .const import (
     DEFAULT_PAYLOAD_VERSION,
     DOMAIN,
 )
+from .device import async_update_device_from_attributes
 from .reader import InverterReader
 
 _LOGGER = logging.getLogger(__name__)
@@ -93,6 +94,12 @@ async def async_setup_entry(hass, entry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+
+    @callback
+    def _on_device_attributes(attributes):
+        async_update_device_from_attributes(hass, entry.entry_id, attributes)
+
+    reader.on_device_attributes = _on_device_attributes
 
     reader.start()
     _LOGGER.debug("Entry %s set up using %s", entry.entry_id, reader.describe())

@@ -171,9 +171,69 @@ def calculate_crc(msg) -> int:
 
     return crc.to_bytes(2, byteorder='little')
 
-def validate_inverter_payload(payload):
+DEVICE_ATTRIBUTES_FUNCTION_CODE = 0x01
+# Master, slave and manager firmware versions open the user data of a device
+# attribute frame, as NUL padded ASCII.
+VERSION_FIELD_LENGTH = 6
+VERSION_FIELDS = ('master_version', 'slave_version', 'manager_version')
+
+
+def _ascii_field(field):
+    """Decode a NUL padded ASCII field. None when it is empty or not printable."""
+    text = bytes(field).split(b'\x00', 1)[0]
+    if not text or not all(0x20 <= byte < 0x7F for byte in text):
+        return None
+    return text.decode('ascii').strip() or None
+
+
+def _ascii_runs(data):
+    """Printable ASCII strings found in data, in order."""
+    runs = []
+    current = bytearray()
+    for byte in bytes(data) + b'\x00':
+        if 0x20 <= byte < 0x7F:
+            current.append(byte)
+        elif current:
+            runs.append(current.decode('ascii').strip())
+            current = bytearray()
+    return [run for run in runs if run]
+
+
+def parse_device_attributes(payload):
+    """Decode a device attribute frame (function code 0x01).
+
+    Returns a dict with master_version, slave_version, manager_version and
+    model, each None when it could not be read, or None when the frame is too
+    short. The position of the model is not documented, so it is searched for:
+    the longest string after the versions that starts with a letter and is at
+    least 3 characters long (the sample frame contains "T10-G3").
+    """
+    try:
+        data = payload[9:-4]
+        versions_length = VERSION_FIELD_LENGTH * len(VERSION_FIELDS)
+        if len(data) < versions_length:
+            _LOGGER.debug("Device attribute frame too short (%s data bytes): %s", len(data), payload.hex())
+            return None
+
+        result = {
+            key: _ascii_field(data[index * VERSION_FIELD_LENGTH:(index + 1) * VERSION_FIELD_LENGTH])
+            for index, key in enumerate(VERSION_FIELDS)
+        }
+        strings = _ascii_runs(data[versions_length:])
+        candidates = [text for text in strings if len(text) >= 3 and text[0].isalpha()]
+        result['model'] = max(candidates, key=len) if candidates else None
+        _LOGGER.debug("Device attribute frame decoded: %s (other strings in the frame: %s)", result, strings)
+        return result
+    except Exception as e:
+        _LOGGER.debug(
+            "Failed to parse device attribute frame: %s: %s (payload: %r)",
+            type(e).__name__, e, payload,
+        )
+        return None
+
+
+def validate_inverter_payload(payload, expected_function_code=2):
     received_function_code = payload[2]
-    expected_function_code = 2
 
     function_code_valid = received_function_code == expected_function_code
 

@@ -18,7 +18,9 @@ from typing import Any
 import serialx
 
 from .helpers.inverter_payload import (
+    DEVICE_ATTRIBUTES_FUNCTION_CODE,
     fault_keys,
+    parse_device_attributes,
     looks_plausible,
     parse_inverter_payload,
     suggest_payload_version,
@@ -31,6 +33,9 @@ START_MARKER = b"\x7e\x7e"
 END_MARKER = b"\xe7\xe7"
 # Function code of the periodic data frame the integration decodes.
 DATA_FUNCTION_CODE = 0x02
+# Frame types cut by the data length in their header: the data frame and the
+# device attribute frame (model and firmware versions).
+LENGTH_FRAMED_FUNCTION_CODES = (DATA_FUNCTION_CODE, DEVICE_ATTRIBUTES_FUNCTION_CODE)
 # Start marker, function code, 4-byte timestamp and 2-byte data length.
 HEADER_LENGTH = 9
 # Header plus 2-byte checksum and end marker around the data.
@@ -74,7 +79,7 @@ def extract_frame(buffer: bytes) -> tuple[bytes | None, int]:
         return None, 0
 
     data_length = int.from_bytes(buffer[7:9], "big")
-    if buffer[2] == DATA_FUNCTION_CODE and data_length <= MAX_DATA_LENGTH:
+    if buffer[2] in LENGTH_FRAMED_FUNCTION_CODES and data_length <= MAX_DATA_LENGTH:
         frame_length = data_length + FRAME_OVERHEAD
         if len(buffer) < frame_length:
             return None, 0
@@ -114,6 +119,8 @@ class InverterReader:
         # Set by the sensor platform once the entities exist.
         self.on_payload: Callable[[dict[str, Any]], None] = on_payload or (lambda payload: None)
         self.on_lost: Callable[[], None] = on_lost or (lambda: None)
+        # Set by the integration setup to fill in the device's model and firmware.
+        self.on_device_attributes: Callable[[dict[str, Any]], None] = lambda attributes: None
 
         self._reader: asyncio.StreamReader | None = None
         self._buffer = b""
@@ -340,6 +347,10 @@ class InverterReader:
         if not data:
             return
 
+        if len(data) > 2 and data[2] == DEVICE_ATTRIBUTES_FUNCTION_CODE:
+            self._handle_device_attributes(data)
+            return
+
         if not validate_inverter_payload(data):
             self._frames_rejected += 1
             _LOGGER.debug(
@@ -376,6 +387,23 @@ class InverterReader:
         self._values_zeroed = False
         self._check_fault_words(parsed_payload)
         self.on_payload(parsed_payload)
+
+    def _handle_device_attributes(self, data: bytes) -> None:
+        """Decode a device attribute frame (model and firmware versions)."""
+        attributes = None
+        if len(data) == int.from_bytes(data[7:9], "big") + FRAME_OVERHEAD and validate_inverter_payload(
+            data, DEVICE_ATTRIBUTES_FUNCTION_CODE
+        ):
+            attributes = parse_device_attributes(data)
+        if attributes is None:
+            self._frames_rejected += 1
+            _LOGGER.debug(
+                "Rejected device attribute frame of %s bytes (total rejected=%s): %s",
+                len(data), self._frames_rejected, data.hex(),
+            )
+            return
+        _LOGGER.debug("Device attributes from %s: %s", self.describe(), attributes)
+        self.on_device_attributes(attributes)
 
     def _check_fault_words(self, parsed_payload: dict[str, Any]) -> None:
         """Warn when the inverter starts reporting a fault, or a different one."""
