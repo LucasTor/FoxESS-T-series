@@ -36,13 +36,134 @@
   },
   "entity": {
     "sensor": {
+      "grid_power": {
+        "name": "Grid power"
+      },
+      "gen_power": {
+        "name": "Generation power"
+      },
+      "load_power": {
+        "name": "Load power"
+      },
+      "grid_voltage_r": {
+        "name": "Grid voltage R"
+      },
+      "grid_current_r": {
+        "name": "Grid current R"
+      },
+      "grid_frequency_r": {
+        "name": "Grid frequency R"
+      },
+      "grid_power_r": {
+        "name": "Grid power R"
+      },
+      "grid_voltage_s": {
+        "name": "Grid voltage S"
+      },
+      "grid_current_s": {
+        "name": "Grid current S"
+      },
+      "grid_frequency_s": {
+        "name": "Grid frequency S"
+      },
+      "grid_power_s": {
+        "name": "Grid power S"
+      },
+      "grid_voltage_t": {
+        "name": "Grid voltage T"
+      },
+      "grid_current_t": {
+        "name": "Grid current T"
+      },
+      "grid_frequency_t": {
+        "name": "Grid frequency T"
+      },
+      "grid_power_t": {
+        "name": "Grid power T"
+      },
+      "pv1_voltage": {
+        "name": "PV1 voltage"
+      },
+      "pv1_current": {
+        "name": "PV1 current"
+      },
+      "pv1_power": {
+        "name": "PV1 power"
+      },
+      "pv2_voltage": {
+        "name": "PV2 voltage"
+      },
+      "pv2_current": {
+        "name": "PV2 current"
+      },
+      "pv2_power": {
+        "name": "PV2 power"
+      },
+      "pv3_voltage": {
+        "name": "PV3 voltage"
+      },
+      "pv3_current": {
+        "name": "PV3 current"
+      },
+      "pv3_power": {
+        "name": "PV3 power"
+      },
+      "pv4_voltage": {
+        "name": "PV4 voltage"
+      },
+      "pv4_current": {
+        "name": "PV4 current"
+      },
+      "pv4_power": {
+        "name": "PV4 power"
+      },
+      "boost_temperature": {
+        "name": "Boost temperature"
+      },
+      "inverter_temperature": {
+        "name": "Inverter temperature"
+      },
+      "ambient_temperature": {
+        "name": "Ambient temperature"
+      },
+      "todays_yield": {
+        "name": "Yield today"
+      },
+      "total_yield": {
+        "name": "Total yield"
+      },
       "inverter_status": {
+        "name": "Inverter status",
         "state": {
           "waiting": "Waiting for data",
           "online": "Online",
           "offline": "Offline",
           "error": "Error"
         }
+      },
+      "fault_1": {
+        "name": "Fault word 1"
+      },
+      "fault_2": {
+        "name": "Fault word 2"
+      },
+      "fault_3": {
+        "name": "Fault word 3"
+      },
+      "fault_4": {
+        "name": "Fault word 4"
+      },
+      "fault_5": {
+        "name": "Fault word 5"
+      },
+      "fault_6": {
+        "name": "Fault word 6"
+      },
+      "fault_7": {
+        "name": "Fault word 7"
+      },
+      "fault_8": {
+        "name": "Fault word 8"
       }
     }
   },
