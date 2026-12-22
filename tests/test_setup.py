@@ -89,3 +89,11 @@ async def test_sensors_update_and_zero(hass, no_reader):
     # Temperatures and yields keep their last value overnight.
     assert hass.states.get("sensor.inverter_temperature").state == "33"
     assert hass.states.get("sensor.total_yield").state == "27769.6"
+
+
+async def test_power_sensors_use_watts(hass, no_reader):
+    entry = await setup_entry(hass, TCP_DATA)
+    hass.data[DOMAIN][entry.entry_id]._handle_frame(build_frame(0))
+    await hass.async_block_till_done()
+    for sensor in ("grid_power", "gen_power", "load_power", "grid_power_r", "pv1_power"):
+        assert hass.states.get(f"sensor.{sensor}").attributes["unit_of_measurement"] == "W"
