@@ -210,3 +210,44 @@ async def test_disconnect_survives_broken_transport():
     reader._writer = BrokenWriter()
     await reader.async_disconnect()
     assert reader._writer is None
+
+
+async def test_failing_callback_does_not_stop_the_loop(tcp, fast_timers, running, caplog):
+    reader, payloads, _ = running(make_reader())
+    calls = []
+
+    def flaky(payload):
+        calls.append(payload)
+        if len(calls) == 1:
+            raise ValueError("boom")
+        payloads.append(payload)
+
+    reader.on_payload = flaky
+    reader.start()
+    await asyncio.wait_for(tcp.connected.wait(), 1)
+    tcp.reader.feed_data(build_frame(0) + build_frame(0))
+    await wait_for(lambda: payloads)
+    assert len(calls) == 2
+    assert not reader._task.done()
+    assert any("Unexpected error while handling a frame" in r.getMessage() for r in caplog.records)
+    await reader.async_stop()
+
+
+async def test_noise_does_not_hide_a_sleeping_inverter(tcp, fast_timers, running):
+    """Bytes that never form a valid data frame must not postpone the lost state."""
+    reader, payloads, lost = running(make_reader())
+    reader.start()
+    await asyncio.wait_for(tcp.connected.wait(), 1)
+    corrupt = bytearray(build_frame(0))
+    corrupt[20] ^= 0xFF
+
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 2
+    while not lost:
+        assert loop.time() < deadline, "lost state not reported"
+        # More often than the no-data timeout, so reads never time out.
+        tcp.reader.feed_data(bytes(corrupt))
+        await asyncio.sleep(0.01)
+    assert not payloads
+    assert len(tcp.connections) == 1
+    await reader.async_stop()

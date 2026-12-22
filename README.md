@@ -119,7 +119,23 @@ Add the integration **only once per inverter**. A second entry for the same conn
 
 - Values update each time the inverter sends a frame, so the refresh rate is set by the inverter, not by Home Assistant.
 - The inverter stops sending at night. After 5 minutes without a valid frame, the live values (power, voltage, current, frequency) are set to 0 so the last daytime reading does not stay on screen all night. Temperatures and yields keep their last value.
+- If you would rather see those live values as *unavailable* at night, turn on **Mark live values unavailable when the inverter sleeps** under **Settings > Devices & services > FoxESS T Series > Configure**. It is off by default. With it on, the live values become unavailable after the same 5 minutes and come back with the first frame in the morning. Temperatures and yields still keep their last value. Keep it off if you have automations or template sensors that expect a number at night.
 - **Todays Yield** and **Total Yield** are energy sensors. Use **Total Yield** in the Energy dashboard as solar production.
+
+## Inverter status and fault codes
+
+The **Inverter Status** sensor tells you what the inverter is doing:
+
+| State | Meaning |
+|---|---|
+| Waiting for data (`waiting`) | No frame has been received since the integration started. |
+| Online (`online`) | Frames are arriving and the inverter reports no fault. |
+| Error (`error`) | Frames are arriving and at least one fault word is not zero. |
+| Offline (`offline`) | No valid frame for 5 minutes. This is normal at night. |
+
+The inverter sends its faults as eight 32-bit words. They are available as the diagnostic sensors **Fault 1** to **Fault 8**, which are disabled by default. Enable them from the device's entity list if you want to see or record them. Each one shows the word as a number, with the hexadecimal form in its `hex` attribute.
+
+When the fault words change to a non-zero value, the integration logs a warning with all eight words in hexadecimal, even if the fault sensors are disabled. The meaning of the individual bits is not decoded. If you open an issue about a fault, include that log line.
 
 ## Troubleshooting
 

@@ -70,6 +70,23 @@ value_resolution = {
     'total_yield': 0.1,
 }
 
+# The fault block is eight big-endian uint32 words. Payload version 1 has 6
+# extra bytes after the header, which shifts it like every other field.
+FAULT_WORD_COUNT = 8
+FAULT_BLOCK_OFFSET = {0: 125, 1: 131}
+fault_keys = [f'fault_{number}' for number in range(1, FAULT_WORD_COUNT + 1)]
+
+
+def parse_fault_words(payload, payload_version):
+    """Return the eight fault words, or None when the frame is too short for them."""
+    start = FAULT_BLOCK_OFFSET[payload_version]
+    end = start + 4 * FAULT_WORD_COUNT
+    # The checksum and end marker take the last 4 bytes of the frame.
+    if end > len(payload) - 4:
+        return None
+    return struct.unpack(f'> {FAULT_WORD_COUNT}I', payload[start:end])
+
+
 def parse_inverter_payload(payload, payload_version):
     try:
         msg_len = int(payload[7:9].hex(), 16)
@@ -105,6 +122,11 @@ def parse_inverter_payload(payload, payload_version):
 
         for (attribute, resolution) in value_resolution.items():
             result[attribute] = set_resolution(result[attribute], resolution)
+
+        fault_words = parse_fault_words(payload, payload_version)
+        if fault_words is None:
+            fault_words = [None] * FAULT_WORD_COUNT
+        result.update(zip(fault_keys, fault_words))
 
         return result
     except Exception as e:

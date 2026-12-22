@@ -18,6 +18,7 @@ from typing import Any
 import serialx
 
 from .helpers.inverter_payload import (
+    fault_keys,
     looks_plausible,
     parse_inverter_payload,
     suggest_payload_version,
@@ -125,6 +126,8 @@ class InverterReader:
         self._frames_ok = 0
         self._frames_rejected = 0
         self._payload_version_checked = False
+        # Fault words of the previous frame, to log only when they change.
+        self._last_fault_words: tuple[int, ...] | None = None
 
         _LOGGER.debug(
             "Reader created for %s (payload version %s, connect timeout %ss, "
@@ -296,7 +299,15 @@ class InverterReader:
                 await self.async_disconnect()
                 continue
 
-            self._handle_frame(data)
+            try:
+                self._handle_frame(data)
+            except Exception:  # noqa: BLE001 - a bad frame or callback must not stop the loop
+                _LOGGER.exception("Unexpected error while handling a frame from %s", self.describe())
+
+            # Frames that are not valid data (noise, other frame types) end the
+            # read above without a timeout, so check for lost data here as well.
+            if not self._values_zeroed and self._seconds_since_last_message() > NO_DATA_TIMEOUT:
+                self._check_lost()
 
     async def _read_frame(self) -> bytes:
         reader = self._reader
@@ -371,7 +382,44 @@ class InverterReader:
         if self._values_zeroed:
             _LOGGER.debug("Data resumed after values were zeroed")
         self._values_zeroed = False
+        self._drop_fault_words_of_wrong_version(data, parsed_payload)
+        self._check_fault_words(parsed_payload)
         self.on_payload(parsed_payload)
+
+    def _drop_fault_words_of_wrong_version(self, data: bytes, parsed_payload: dict[str, Any]) -> None:
+        """Ignore the fault words while the frame only fits the other payload version.
+
+        With the wrong version the fault block is read 6 bytes off and picks
+        up other data, which would look like a fault. A frame that is
+        implausible with both versions (the grid is down) keeps its fault
+        words, because that is when a real fault is most likely.
+        """
+        if looks_plausible(parsed_payload):
+            return
+        if suggest_payload_version(data, self._payload_version) is None:
+            return
+        _LOGGER.debug(
+            "Ignoring fault words decoded with payload version %s, which does not fit this frame",
+            self._payload_version,
+        )
+        for key in fault_keys:
+            parsed_payload[key] = None
+
+    def _check_fault_words(self, parsed_payload: dict[str, Any]) -> None:
+        """Warn when the inverter starts reporting a fault, or a different one."""
+        fault_words = tuple(parsed_payload.get(key) or 0 for key in fault_keys)
+        previous = self._last_fault_words
+        if fault_words == previous:
+            return
+        self._last_fault_words = fault_words
+        if any(fault_words):
+            _LOGGER.warning(
+                "Inverter at %s reports a fault. Fault words: %s",
+                self.describe(),
+                ", ".join(f"{key}=0x{word:08X}" for key, word in zip(fault_keys, fault_words)),
+            )
+        elif previous is not None and any(previous):
+            _LOGGER.info("Inverter at %s no longer reports a fault", self.describe())
 
     def _check_payload_version(self, data: bytes) -> None:
         """Warn once if the frame only makes sense with the other payload version."""

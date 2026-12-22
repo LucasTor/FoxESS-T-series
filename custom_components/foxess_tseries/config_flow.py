@@ -23,12 +23,14 @@ from .const import (
     CONF_PAYLOAD_VERSION,
     CONF_PORT,
     CONF_SERIAL_PORT,
+    CONF_UNAVAILABLE_WHEN_ASLEEP,
     CONNECTION_TYPE_SERIAL,
     CONNECTION_TYPE_TCP,
     DEFAULT_BAUDRATE,
     DEFAULT_IP_ADDRESS,
     DEFAULT_PAYLOAD_VERSION,
     DEFAULT_PORT,
+    DEFAULT_UNAVAILABLE_WHEN_ASLEEP,
     DOMAIN,
 )
 from .reader import InverterReader
@@ -181,7 +183,7 @@ class CustomFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class OptionsFlowHandler(config_entries.OptionsFlow):
-    """Change the payload version without removing the integration."""
+    """Change the payload version and the night behaviour without removing the integration."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         if user_input is not None:
@@ -192,9 +194,13 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             CONF_PAYLOAD_VERSION,
             self.config_entry.data.get(CONF_PAYLOAD_VERSION, DEFAULT_PAYLOAD_VERSION),
         )
+        unavailable_when_asleep = self.config_entry.options.get(
+            CONF_UNAVAILABLE_WHEN_ASLEEP, DEFAULT_UNAVAILABLE_WHEN_ASLEEP
+        )
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema({
                 vol.Required(CONF_PAYLOAD_VERSION, default=int(current)): PAYLOAD_VERSION_VALIDATOR,
+                vol.Optional(CONF_UNAVAILABLE_WHEN_ASLEEP, default=bool(unavailable_when_asleep)): bool,
             }),
         )

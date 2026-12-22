@@ -106,7 +106,7 @@ async def test_two_entries_get_separate_sensors(hass, no_reader):
 
     registry = er.async_get(hass)
     for entry in (first, second):
-        assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 32
+        assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 41
 
 
 SERIAL_INPUT = {"serial_port": "/dev/ttyUSB0", "baudrate": 9600, "payload_version": 0}
@@ -221,3 +221,37 @@ async def test_validate_serial_port_results():
         assert await validate_serial_port("/dev/ttyUSB0", 9600) == "cannot_connect"
     with patch(target, side_effect=ConfigEntryNotReady("esphome loading")):
         assert await validate_serial_port("esphome-hass://x/0", 9600) == "esphome_not_ready"
+
+
+async def test_options_flow_sets_sleep_behaviour(hass, no_reader):
+    entry = MockConfigEntry(domain=DOMAIN, data=TCP_DATA, version=2)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    defaults = {str(key): key.default() for key in result["data_schema"].schema}
+    assert defaults == {"payload_version": 0, "unavailable_when_asleep": False}
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"payload_version": 0, "unavailable_when_asleep": True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options == {"payload_version": 0, "unavailable_when_asleep": True}
+
+    # The form shows the saved choice next time.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    defaults = {str(key): key.default() for key in result["data_schema"].schema}
+    assert defaults["unavailable_when_asleep"] is True
+
+
+async def test_options_flow_keeps_zero_behaviour_when_option_is_omitted(hass, no_reader):
+    entry = MockConfigEntry(domain=DOMAIN, data=TCP_DATA, version=2)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"payload_version": 1}
+    )
+    assert entry.options == {"payload_version": 1, "unavailable_when_asleep": False}
