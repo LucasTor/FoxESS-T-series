@@ -162,6 +162,7 @@ To see what the integration receives, go to **Settings > Devices & services > Fo
 | All values stay at 0 or unknown | It is night, or no frames reach Home Assistant. Check the EW11 status page counters and that its Protocol is `None`. In the debug log, look for "Valid frame" lines. |
 | Values look random or impossible | Wrong payload version. See [Configuring the payload version](#configuring-the-payload-version). |
 | Values drop to 0 between updates | Normal only after 5 minutes without data. If it happens during the day, the EW11 settings are usually off; compare them with the tables above. |
+| A repair or log message says the unit of Load Power changed from `w` to `W` | Expected once after updating to 1.1.2, which corrected that unit. Open **Developer tools > Statistics**, click the fix icon next to the sensor and choose to update the unit. History is kept. |
 | "Invalid message function code" in the debug log | Harmless. The inverter also sends other frame types that the integration skips. |
 
 ## Considerations
