@@ -40,19 +40,20 @@ keys = [
     'total_yield'
 ]
 
+# Keys missing here are used as sent. That includes grid_power_R/S/T: the
+# inverter reports the real power of each phase as an int16 in watts (offsets
+# 21/29/37 in the payload version 0 layout), so it is not derived from
+# voltage * current, which would be apparent power.
 value_resolution = {
     'grid_voltage_R': 0.1,
     'grid_current_R': 0.1,
     'grid_frequency_R': 0.01,
-    'grid_power_R': 0.01,
     'grid_voltage_S': 0.1,
     'grid_current_S': 0.1,
     'grid_frequency_S': 0.01,
-    'grid_power_S': 0.01,
     'grid_voltage_T': 0.1,
     'grid_current_T': 0.1,
     'grid_frequency_T': 0.01,
-    'grid_power_T': 0.01,
     'PV1_voltage': 0.1,
     'PV1_current': 0.1,
     'PV1_power': 0.01,
@@ -82,10 +83,8 @@ def parse_inverter_payload(payload, payload_version):
         result = dict(zip(keys, values))
 
         result['timestamp'] = datetime.fromtimestamp(result['timestamp']).isoformat()
-        result['grid_power_R'] = round(result['grid_voltage_R'] * result['grid_current_R'], 2)
-        result['grid_power_S'] = round(result['grid_voltage_S'] * result['grid_current_S'], 2)
-        result['grid_power_T'] = round(result['grid_voltage_T'] * result['grid_current_T'], 2)
 
+        # The inverter reports the PV string powers as 0, so calculate them.
         result['PV1_power'] = round(result['PV1_voltage'] * result['PV1_current'], 2)
         result['PV2_power'] = round(result['PV2_voltage'] * result['PV2_current'], 2)
         result['PV3_power'] = round(result['PV3_voltage'] * result['PV3_current'], 2)
