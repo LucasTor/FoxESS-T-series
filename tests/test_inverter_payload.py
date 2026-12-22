@@ -43,6 +43,7 @@ def test_decodes_with_matching_version():
         parsed = parse_inverter_payload(build_frame(version), version)
         assert parsed["grid_voltage_R"] == 240.1
         assert parsed["grid_frequency_R"] == 60.04
+        assert parsed["grid_power_R"] == 495
         assert parsed["PV2_voltage"] == 273.7
         assert parsed["inverter_temperature"] == 33
         assert parsed["todays_yield"] == 16.5

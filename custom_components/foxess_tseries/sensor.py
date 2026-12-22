@@ -21,7 +21,7 @@ async def async_setup_entry(
     inverter_sensors = {
         'grid_power': make_sensor('grid_power', 'W', SensorDeviceClass.POWER, SensorStateClass.MEASUREMENT),
         'gen_power': make_sensor('gen_power', 'W', SensorDeviceClass.POWER, SensorStateClass.MEASUREMENT),
-        'load_power': make_sensor('load_power', 'w', SensorDeviceClass.POWER, SensorStateClass.MEASUREMENT),
+        'load_power': make_sensor('load_power', 'W', SensorDeviceClass.POWER, SensorStateClass.MEASUREMENT),
         'grid_voltage_R': make_sensor('grid_voltage_R', 'V', SensorDeviceClass.VOLTAGE, SensorStateClass.MEASUREMENT),
         'grid_current_R': make_sensor('grid_current_R', 'A', SensorDeviceClass.CURRENT, SensorStateClass.MEASUREMENT),
         'grid_frequency_R': make_sensor('grid_frequency_R', 'Hz', SensorDeviceClass.FREQUENCY, SensorStateClass.MEASUREMENT),
